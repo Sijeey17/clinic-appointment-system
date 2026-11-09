@@ -1,7 +1,10 @@
-import SubmitButton from "@/components/auth/submit-button";
-import { resetPassword } from "../actions";
-import PasswordField from "@/components/auth/password-field";
+
+import { Suspense } from "react";
 import { connection } from "next/server";
+
+import SubmitButton from "@/components/auth/submit-button";
+import PasswordField from "@/components/auth/password-field";
+import { resetPassword } from "../actions";
 
 interface Props {
     searchParams: Promise<{
@@ -9,8 +12,23 @@ interface Props {
     }>;
 }
 
-export default async function ResetPasswordPage({ searchParams }: Props) {
+export default function ResetPasswordPage({ searchParams }: Props) {
+    return (
+        <Suspense
+            fallback={
+                <main className="flex min-h-screen items-center justify-center bg-slate-50">
+                    <p className="text-slate-500">Loading...</p>
+                </main>
+            }
+        >
+            <ResetPasswordContent searchParams={searchParams} />
+        </Suspense>
+    );
+}
+
+async function ResetPasswordContent({ searchParams }: Props) {
     await connection();
+
     const params = await searchParams;
 
     return (
@@ -62,6 +80,7 @@ export default async function ResetPasswordPage({ searchParams }: Props) {
                     <SubmitButton pendingText="Updating password...">
                         Update Password
                     </SubmitButton>
+
                 </form>
             </div>
         </main>
