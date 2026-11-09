@@ -1,6 +1,7 @@
 import SubmitButton from "@/components/auth/submit-button";
 import { resetPassword } from "../actions";
 import PasswordField from "@/components/auth/password-field";
+import { connection } from "next/server";
 
 interface Props {
     searchParams: Promise<{
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export default async function ResetPasswordPage({ searchParams }: Props) {
+    await connection();
     const params = await searchParams;
 
     return (

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { signIn } from "../actions";
 import PasswordField from "@/components/auth/password-field";
 import SubmitButton from "@/components/auth/submit-button";
+import { connection } from "next/server";
 
 interface LoginPageProps {
     searchParams: Promise<{
@@ -14,6 +15,7 @@ interface LoginPageProps {
 export default async function LoginPage({
     searchParams,
 }: LoginPageProps) {
+    await connection();
     const params = await searchParams;
 
     return (
