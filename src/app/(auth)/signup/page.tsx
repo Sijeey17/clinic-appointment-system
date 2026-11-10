@@ -1,11 +1,9 @@
 
+import { Suspense } from "react";
 import Link from "next/link";
-import { signUp } from "../actions";
-import PasswordField from "@/components/auth/password-field";
-import SubmitButton from "@/components/auth/submit-button";
 import { connection } from "next/server";
-import SignupForm from "@/components/auth/signup-form";
 
+import SignupForm from "@/components/auth/signup-form";
 
 interface SignupPageProps {
     searchParams: Promise<{
@@ -13,10 +11,23 @@ interface SignupPageProps {
     }>;
 }
 
-export default async function SignupPage({
-    searchParams,
-}: SignupPageProps) {
+export default function SignupPage({ searchParams }: SignupPageProps) {
+    return (
+        <Suspense
+            fallback={
+                <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+                    <p className="text-sm text-slate-500">
+                        Loading registration page...
+                    </p>
+                </main>
+            }
+        >
+            <SignupContent searchParams={searchParams} />
+        </Suspense>
+    );
+}
 
+async function SignupContent({ searchParams }: SignupPageProps) {
     await connection();
 
     const params = await searchParams;
@@ -46,7 +57,7 @@ export default async function SignupPage({
                 )}
 
                 <SignupForm />
-                
+
                 <div className="mt-6 text-center text-sm text-slate-600">
                     Already have an account?{" "}
                     <Link
