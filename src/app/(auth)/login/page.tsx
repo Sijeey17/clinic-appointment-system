@@ -13,7 +13,7 @@ interface LoginPageProps {
         message?: string;
     }>;
 }
-
+ 
 export default function LoginPage({
     searchParams,
 }: LoginPageProps) {

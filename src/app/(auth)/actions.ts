@@ -1,9 +1,24 @@
+
 "use server";
 
 import { z } from "zod";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+
+// ==========================================
+// ALLOWED EMAIL DOMAINS
+// ==========================================
+
+const allowedEmailDomains = [
+    "gmail.com",
+    "googlemail.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "yahoo.com",
+    "icloud.com",
+];
 
 // ==========================================
 // VALIDATION SCHEMAS
@@ -16,13 +31,29 @@ const loginSchema = z.object({
 
 const signupSchema = z.object({
     fullName: z.string().min(2, "Full name is required."),
-    email: z.string().email("Enter a valid email address."),
+
+    email: z.string()
+        .trim()
+        .email("Enter a valid email address.")
+        .toLowerCase()
+        .refine(
+            (email) => {
+                const domain = email.split("@")[1];
+                return allowedEmailDomains.includes(domain);
+            },
+            {
+                message: "Please use Gmail, Outlook, Hotmail, Yahoo, or iCloud.",
+            }
+        ),
+
     phone: z.string().min(7, "Enter a valid phone number."),
+
     password: z.string()
         .min(8, "Password must be at least 8 characters.")
         .regex(/[A-Z]/, "Password needs at least one uppercase letter.")
         .regex(/[a-z]/, "Password needs at least one lowercase letter.")
         .regex(/[0-9]/, "Password needs at least one number."),
+
     confirmPassword: z.string(),
 }).refine(
     (data) => data.password === data.confirmPassword,
@@ -88,7 +119,6 @@ export async function signIn(formData: FormData) {
 // ==========================================
 // PATIENT REGISTRATION
 // ==========================================
-
 
 export type SignupState = {
     errors: {
@@ -171,10 +201,12 @@ export async function signUp(
         };
     }
 
+    // If email confirmation is disabled, redirect immediately.
     if (data.session) {
         redirect("/patient/dashboard");
     }
 
+    // If email confirmation is enabled, ask the user to verify.
     redirect(
         "/login?message=" +
         encodeURIComponent(
@@ -182,7 +214,6 @@ export async function signUp(
         )
     );
 }
-
 
 // ==========================================
 // FORGOT PASSWORD
@@ -216,7 +247,9 @@ export async function forgotPassword(formData: FormData) {
         );
     }
 
-    redirect("/forgot-password?message=If%20the%20account%20exists,%20a%20password%20reset%20email%20has%20been%20sent.");
+    redirect(
+        "/forgot-password?message=If%20the%20account%20exists,%20a%20password%20reset%20email%20has%20been%20sent."
+    );
 }
 
 // ==========================================
@@ -236,7 +269,9 @@ export async function resetPassword(formData: FormData) {
         .regex(/[0-9]/);
 
     if (!passwordSchema.safeParse(password).success) {
-        redirect("/reset-password?error=Password%20must%20be%20at%20least%208%20characters%20and%20contain%20uppercase,%20lowercase,%20and%20a%20number.");
+        redirect(
+            "/reset-password?error=Password%20must%20be%20at%20least%208%20characters%20and%20contain%20uppercase,%20lowercase,%20and%20a%20number."
+        );
     }
 
     if (password !== confirmPassword) {
@@ -245,7 +280,9 @@ export async function resetPassword(formData: FormData) {
 
     const supabase = await createClient();
 
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+        data: { user },
+    } = await supabase.auth.getUser();
 
     if (!user) {
         redirect("/login?error=Your%20reset%20link%20has%20expired.");
