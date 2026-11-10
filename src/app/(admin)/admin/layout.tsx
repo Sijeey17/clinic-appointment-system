@@ -1,8 +1,30 @@
+
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { signOut } from "@/app/(auth)/actions";
 
-export default async function AdminLayout({
+export default function AdminLayout({
+    children,
+}: {
+    children: React.ReactNode;
+}) {
+    return (
+        <Suspense
+            fallback={
+                <div className="flex min-h-screen items-center justify-center bg-slate-50">
+                    <p className="text-slate-500">Loading Admin Dashboard...</p>
+                </div>
+            }
+        >
+            <AdminLayoutContent>
+                {children}
+            </AdminLayoutContent>
+        </Suspense>
+    );
+}
+
+async function AdminLayoutContent({
     children,
 }: {
     children: React.ReactNode;

@@ -1,9 +1,30 @@
+
+import { Suspense } from "react";
+import { connection } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { signOut } from "@/app/(auth)/actions";
 
-import { connection } from "next/server";
+export default function PatientLayout({
+    children,
+}: {
+    children: React.ReactNode;
+}) {
+    return (
+        <Suspense
+            fallback={
+                <div className="flex min-h-screen items-center justify-center bg-slate-50">
+                    <p className="text-slate-500">Loading Patient Portal...</p>
+                </div>
+            }
+        >
+            <PatientLayoutContent>
+                {children}
+            </PatientLayoutContent>
+        </Suspense>
+    );
+}
 
-export default async function PatientLayout({
+async function PatientLayoutContent({
     children,
 }: {
     children: React.ReactNode;
