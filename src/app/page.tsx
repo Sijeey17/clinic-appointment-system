@@ -1,7 +1,25 @@
+
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function HomePage() {
+export default function HomePage() {
+    return (
+        <Suspense
+            fallback={
+                <main className="flex min-h-screen items-center justify-center bg-slate-50">
+                    <p className="text-sm text-slate-500">
+                        Checking your account...
+                    </p>
+                </main>
+            }
+        >
+            <HomePageContent />
+        </Suspense>
+    );
+}
+
+async function HomePageContent() {
     const supabase = await createClient();
 
     const {
@@ -27,4 +45,5 @@ export default async function HomePage() {
     }
 
     redirect("/login");
+    return null;
 }
