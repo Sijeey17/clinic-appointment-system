@@ -1,9 +1,11 @@
 
+import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
+
 import { signIn } from "../actions";
 import PasswordField from "@/components/auth/password-field";
 import SubmitButton from "@/components/auth/submit-button";
-import { connection } from "next/server";
 
 interface LoginPageProps {
     searchParams: Promise<{
@@ -12,46 +14,57 @@ interface LoginPageProps {
     }>;
 }
 
-export default async function LoginPage({
+export default function LoginPage({
+    searchParams,
+}: LoginPageProps) {
+    return (
+        <Suspense
+            fallback={
+                <main className="flex min-h-screen items-center justify-center bg-slate-50">
+                    <p className="text-slate-500">Loading...</p>
+                </main>
+            }
+        >
+            <LoginContent searchParams={searchParams} />
+        </Suspense>
+    );
+}
+
+async function LoginContent({
     searchParams,
 }: LoginPageProps) {
     await connection();
+
     const params = await searchParams;
 
     return (
-        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-            <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+            <div className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm">
 
-                <div className="mb-8 text-center">
-                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-2xl font-bold text-white">
-                        C
-                    </div>
+                <h1 className="text-2xl font-bold text-slate-900">
+                    Welcome Back!
+                </h1>
 
-                    <h1 className="text-2xl font-bold text-slate-900">
-                        ClinicCare
-                    </h1>
-
-                    <p className="mt-2 text-sm text-slate-500">
-                        Sign in to manage your clinic appointments.
-                    </p>
-                </div>
+                <p className="mt-2 text-sm text-slate-500">
+                    Sign in to your ClinicCare account.
+                </p>
 
                 {params.error && (
-                    <div className="mb-5 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                    <div className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-600">
                         {params.error}
                     </div>
                 )}
 
                 {params.message && (
-                    <div className="mb-5 rounded-lg bg-green-50 p-3 text-sm text-green-700">
+                    <div className="mt-5 rounded-lg bg-green-50 p-3 text-sm text-green-700">
                         {params.message}
                     </div>
                 )}
 
-                <form action={signIn} className="space-y-5">
+                <form action={signIn} className="mt-6 space-y-5">
 
                     <div>
-                        <label className="mb-2 block text-sm font-medium text-slate-700">
+                        <label className="mb-2 block text-sm font-medium">
                             Email Address
                         </label>
 
@@ -60,62 +73,56 @@ export default async function LoginPage({
                             name="email"
                             placeholder="you@example.com"
                             required
-                            autoComplete="email"
-                            className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                            className="h-11 w-full rounded-lg border px-3 text-sm outline-none focus:border-blue-500"
                         />
                     </div>
 
                     <div>
-                        <div className="mb-2 flex items-center justify-between">
-                            <label className="text-sm font-medium text-slate-700">
-                                Password
-                            </label>
+                        <label className="mb-2 block text-sm font-medium">
+                            Password
+                        </label>
 
-                            <Link
-                                href="/forgot-password"
-                                className="text-sm font-medium text-blue-600 hover:underline"
-                            >
-                                Forgot password?
-                            </Link>
-                        </div>
-
-                        <PasswordField name="password" />
+                        <PasswordField
+                            name="password"
+                            placeholder="Enter your password"
+                            autoComplete="current-password"
+                        />
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        <input
-                            type="checkbox"
-                            name="rememberMe"
-                            id="rememberMe"
-                            className="h-4 w-4 rounded border-slate-300"
-                        />
-
-                        <label
-                            htmlFor="rememberMe"
-                            className="text-sm text-slate-600"
-                        >
+                    <div className="flex items-center justify-between text-sm">
+                        <label className="flex items-center gap-2">
+                            <input
+                                type="checkbox"
+                                name="rememberMe"
+                                className="rounded border-slate-300"
+                            />
                             Remember me
                         </label>
+
+                        <Link
+                            href="/forgot-password"
+                            className="font-medium text-blue-600 hover:underline"
+                        >
+                            Forgot Password?
+                        </Link>
                     </div>
 
                     <SubmitButton pendingText="Signing in...">
                         Sign In
                     </SubmitButton>
+
                 </form>
 
-                <div className="mt-7 text-center text-sm text-slate-600">
+                <p className="mt-6 text-center text-sm text-slate-600">
                     Don't have an account?{" "}
                     <Link
                         href="/signup"
-                        className="font-semibold text-blue-600 hover:underline"
+                        className="font-medium text-blue-600 hover:underline"
                     >
-                        Create an account
+                        Create Account
                     </Link>
-                </div>
-
-                <p className="mt-8 text-center text-xs text-slate-400">
-                    © 2026 ClinicCare. All rights reserved.
                 </p>
+
             </div>
         </main>
     );

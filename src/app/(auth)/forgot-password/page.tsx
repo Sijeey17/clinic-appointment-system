@@ -1,7 +1,9 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
+
 import { forgotPassword } from "../actions";
 import SubmitButton from "@/components/auth/submit-button";
-import { connection } from "next/server";
 
 interface Props {
     searchParams: Promise<{
@@ -10,8 +12,23 @@ interface Props {
     }>;
 }
 
-export default async function ForgotPasswordPage({ searchParams }: Props) {
+export default function ForgotPasswordPage({ searchParams }: Props) {
+    return (
+        <Suspense
+            fallback={
+                <main className="flex min-h-screen items-center justify-center bg-slate-50">
+                    <p className="text-slate-500">Loading...</p>
+                </main>
+            }
+        >
+            <ForgotPasswordContent searchParams={searchParams} />
+        </Suspense>
+    );
+}
+
+async function ForgotPasswordContent({ searchParams }: Props) {
     await connection();
+
     const params = await searchParams;
 
     return (
