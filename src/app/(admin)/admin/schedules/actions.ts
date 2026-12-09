@@ -3,6 +3,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth";
+import { logActivity } from "@/lib/activity-logs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -14,13 +15,25 @@ function finish(message: string): never {
 
 function refreshSchedulePages() {
     revalidatePath("/admin/schedules");
+    revalidatePath("/admin/dashboard");
+    revalidatePath("/admin/reports");
+    revalidatePath("/admin/logs");
     revalidatePath("/patient/dashboard");
     revalidatePath("/patient/appointments/new");
 }
 
-export async function saveDoctorSchedule(formData: FormData) {
-    await requireRole("admin");
+const dayNames = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
 
+export async function saveDoctorSchedule(formData: FormData) {
+    const { user } = await requireRole("admin");
     const supabase = await createClient();
 
     const doctor_id = String(formData.get("doctor_id") ?? "").trim();
@@ -54,6 +67,16 @@ export async function saveDoctorSchedule(formData: FormData) {
         finish("Please select a valid appointment duration.");
     }
 
+    const { data: doctor, error: doctorError } = await supabase
+        .from("doctors")
+        .select("full_name")
+        .eq("id", doctor_id)
+        .single();
+
+    if (doctorError || !doctor) {
+        finish("Selected doctor was not found.");
+    }
+
     const { error } = await supabase
         .from("doctor_schedules")
         .upsert(
@@ -74,19 +97,43 @@ export async function saveDoctorSchedule(formData: FormData) {
         finish(`Unable to save schedule: ${error.message}`);
     }
 
+    await logActivity(supabase, {
+        actorId: user.id,
+        action: "SAVE_SCHEDULE",
+        module: "Schedules",
+        description: `Saved ${dayNames[day_of_week]} schedule for ${doctor.full_name} (${start_time}–${end_time}).`,
+        entityId: doctor_id,
+    });
+
     refreshSchedulePages();
     finish("Doctor schedule saved successfully.");
 }
 
 export async function deleteDoctorSchedule(formData: FormData) {
-    await requireRole("admin");
-
+    const { user } = await requireRole("admin");
     const supabase = await createClient();
+
     const id = String(formData.get("id") ?? "").trim();
 
     if (!id) {
         finish("Schedule ID is missing.");
     }
+
+    const { data: schedule, error: fetchError } = await supabase
+        .from("doctor_schedules")
+        .select("doctor_id, day_of_week")
+        .eq("id", id)
+        .single();
+
+    if (fetchError || !schedule) {
+        finish("Schedule not found.");
+    }
+
+    const { data: doctor } = await supabase
+        .from("doctors")
+        .select("full_name")
+        .eq("id", schedule.doctor_id)
+        .maybeSingle();
 
     const { error } = await supabase
         .from("doctor_schedules")
@@ -97,13 +144,20 @@ export async function deleteDoctorSchedule(formData: FormData) {
         finish(`Unable to delete schedule: ${error.message}`);
     }
 
+    await logActivity(supabase, {
+        actorId: user.id,
+        action: "DELETE_SCHEDULE",
+        module: "Schedules",
+        description: `Deleted ${dayNames[schedule.day_of_week]} schedule for ${doctor?.full_name ?? "a doctor"}.`,
+        entityId: id,
+    });
+
     refreshSchedulePages();
     finish("Schedule deleted successfully.");
 }
 
 export async function addUnavailableDate(formData: FormData) {
-    await requireRole("admin");
-
+    const { user } = await requireRole("admin");
     const supabase = await createClient();
 
     const doctor_id = String(formData.get("doctor_id") ?? "").trim();
@@ -127,31 +181,67 @@ export async function addUnavailableDate(formData: FormData) {
         finish("Please enter a valid unavailable date.");
     }
 
-    const { error } = await supabase
+    const { data: doctor, error: doctorError } = await supabase
+        .from("doctors")
+        .select("full_name")
+        .eq("id", doctor_id)
+        .single();
+
+    if (doctorError || !doctor) {
+        finish("Selected doctor was not found.");
+    }
+
+    const { data: unavailableRecord, error } = await supabase
         .from("doctor_unavailable_dates")
         .insert({
             doctor_id,
             unavailable_date,
             reason: reason || null,
-        });
+        })
+        .select("id")
+        .single();
 
-    if (error) {
-        finish(`Unable to block date: ${error.message}`);
+    if (error || !unavailableRecord) {
+        finish(`Unable to block date: ${error?.message ?? "Unknown error"}`);
     }
+
+    await logActivity(supabase, {
+        actorId: user.id,
+        action: "ADD_UNAVAILABLE_DATE",
+        module: "Schedules",
+        description: `Blocked ${unavailable_date} for ${doctor.full_name}${reason ? `. Reason: ${reason}` : ""}.`,
+        entityId: unavailableRecord.id,
+    });
 
     refreshSchedulePages();
     finish("Unavailable date added successfully.");
 }
 
 export async function deleteUnavailableDate(formData: FormData) {
-    await requireRole("admin");
-
+    const { user } = await requireRole("admin");
     const supabase = await createClient();
+
     const id = String(formData.get("id") ?? "").trim();
 
     if (!id) {
         finish("Unavailable date ID is missing.");
     }
+
+    const { data: record, error: fetchError } = await supabase
+        .from("doctor_unavailable_dates")
+        .select("doctor_id, unavailable_date")
+        .eq("id", id)
+        .single();
+
+    if (fetchError || !record) {
+        finish("Unavailable date not found.");
+    }
+
+    const { data: doctor } = await supabase
+        .from("doctors")
+        .select("full_name")
+        .eq("id", record.doctor_id)
+        .maybeSingle();
 
     const { error } = await supabase
         .from("doctor_unavailable_dates")
@@ -161,6 +251,14 @@ export async function deleteUnavailableDate(formData: FormData) {
     if (error) {
         finish(`Unable to remove unavailable date: ${error.message}`);
     }
+
+    await logActivity(supabase, {
+        actorId: user.id,
+        action: "REMOVE_UNAVAILABLE_DATE",
+        module: "Schedules",
+        description: `Removed unavailable date ${record.unavailable_date} for ${doctor?.full_name ?? "a doctor"}.`,
+        entityId: id,
+    });
 
     refreshSchedulePages();
     finish("Unavailable date removed successfully.");
