@@ -139,6 +139,7 @@ async function LoginContent({
                                 <input
                                     type="checkbox"
                                     name="rememberMe"
+                                    value="on"
                                     className="h-4 w-4 rounded border-slate-300 accent-[#087f7e]"
                                 />
                                 Remember me

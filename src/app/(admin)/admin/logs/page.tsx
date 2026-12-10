@@ -2,7 +2,10 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
+
+import ActivityLogFilters from "@/components/logs/activity-log-filters";
 import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth";
 
 interface LogsPageProps {
     searchParams: Promise<{
@@ -34,6 +37,7 @@ const PAGE_SIZE = 20;
 const modules = [
     "Appointments",
     "Doctors",
+    "Patients",
     "Schedules",
     "Payments",
 ];
@@ -44,6 +48,7 @@ const actions = [
     "UPDATE_STATUS",
     "ACTIVATE",
     "DEACTIVATE",
+    "DELETE_PATIENT",
     "SAVE_SCHEDULE",
     "DELETE_SCHEDULE",
     "ADD_UNAVAILABLE_DATE",
@@ -66,6 +71,7 @@ function actionLabel(action: string) {
         UPDATE_STATUS: "Status Updated",
         ACTIVATE: "Activated",
         DEACTIVATE: "Deactivated",
+        DELETE_PATIENT: "Patient Deleted",
         SAVE_SCHEDULE: "Schedule Saved",
         DELETE_SCHEDULE: "Schedule Deleted",
         ADD_UNAVAILABLE_DATE: "Date Blocked",
@@ -137,6 +143,7 @@ async function ActivityLogsContent({
     searchParams,
 }: LogsPageProps) {
     await connection();
+    await requireRole("admin");
 
     const params = await searchParams;
     const supabase = await createClient();
@@ -158,6 +165,38 @@ async function ActivityLogsContent({
             ? requestedPage
             : 1;
 
+    // Sanitize search input before using it in PostgREST filters.
+    const safeSearch = search
+        .replace(/[,()%_\\]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    // Search administrator profiles by name or email.
+    let matchingActorIds: string[] = [];
+
+    if (safeSearch) {
+        const { data: matchingProfiles, error: profileSearchError } =
+            await supabase
+                .from("profiles")
+                .select("id")
+                .or(
+                    `full_name.ilike.%${safeSearch}%,email.ilike.%${safeSearch}%`
+                )
+                .limit(500);
+
+        if (profileSearchError) {
+            console.error(
+                "Activity log administrator search error:",
+                profileSearchError
+            );
+        } else {
+            matchingActorIds = (matchingProfiles ?? []).map(
+                (profile) => profile.id
+            );
+        }
+    }
+
+    // Build activity log query.
     let query = supabase
         .from("activity_logs")
         .select(
@@ -165,8 +204,18 @@ async function ActivityLogsContent({
             { count: "exact" }
         );
 
-    if (search) {
-        query = query.ilike("description", `%${search}%`);
+    if (safeSearch) {
+        const searchConditions = [
+            `description.ilike.%${safeSearch}%`,
+            `action.ilike.%${safeSearch}%`,
+            `module.ilike.%${safeSearch}%`,
+            `entity_id.ilike.%${safeSearch}%`,
+            ...matchingActorIds.map(
+                (id) => `actor_id.eq.${id}`
+            ),
+        ];
+
+        query = query.or(searchConditions.join(","));
     }
 
     if (selectedModule) {
@@ -192,6 +241,7 @@ async function ActivityLogsContent({
                 <h2 className="font-bold text-red-700">
                     Unable to load activity logs
                 </h2>
+
                 <p className="mt-2 text-sm text-red-600">
                     {error.message}
                 </p>
@@ -201,12 +251,13 @@ async function ActivityLogsContent({
 
     const logs = (data ?? []) as ActivityLog[];
     const totalRecords = count ?? 0;
+
     const totalPages = Math.max(
         1,
         Math.ceil(totalRecords / PAGE_SIZE)
     );
 
-    // Load administrator profiles for the displayed log records.
+    // Load administrator profiles for the displayed records.
     const actorIds = [
         ...new Set(
             logs
@@ -218,11 +269,13 @@ async function ActivityLogsContent({
     let profiles: Profile[] = [];
 
     if (actorIds.length > 0) {
-        const { data: profileData, error: profileError } =
-            await supabase
-                .from("profiles")
-                .select("id, full_name, email")
-                .in("id", actorIds);
+        const {
+            data: profileData,
+            error: profileError,
+        } = await supabase
+            .from("profiles")
+            .select("id, full_name, email")
+            .in("id", actorIds);
 
         if (profileError) {
             console.error(
@@ -248,7 +301,6 @@ async function ActivityLogsContent({
 
     return (
         <div className="space-y-7">
-
             {/* Page Header */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -276,105 +328,14 @@ async function ActivityLogsContent({
                 </div>
             </div>
 
-            {/* Filters */}
-            <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-                <div className="mb-4">
-                    <h2 className="font-bold text-slate-800">
-                        Search and Filter
-                    </h2>
-
-                    <p className="mt-1 text-sm text-slate-500">
-                        Find activities using their descriptions, modules, or actions.
-                    </p>
-                </div>
-
-                <form
-                    method="GET"
-                    className="grid gap-4 md:grid-cols-2 xl:grid-cols-4"
-                >
-                    <div className="xl:col-span-2">
-                        <label
-                            htmlFor="search"
-                            className="mb-2 block text-sm font-medium text-slate-600"
-                        >
-                            Search description
-                        </label>
-
-                        <input
-                            id="search"
-                            name="search"
-                            type="search"
-                            defaultValue={search}
-                            placeholder="Search activity..."
-                            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none focus:border-[#087f7e] focus:ring-2 focus:ring-[#087f7e]/10"
-                        />
-                    </div>
-
-                    <div>
-                        <label
-                            htmlFor="module"
-                            className="mb-2 block text-sm font-medium text-slate-600"
-                        >
-                            Module
-                        </label>
-
-                        <select
-                            id="module"
-                            name="module"
-                            defaultValue={selectedModule}
-                            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm outline-none focus:border-[#087f7e]"
-                        >
-                            <option value="">All Modules</option>
-
-                            {modules.map((module) => (
-                                <option key={module} value={module}>
-                                    {module}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div>
-                        <label
-                            htmlFor="action"
-                            className="mb-2 block text-sm font-medium text-slate-600"
-                        >
-                            Action
-                        </label>
-
-                        <select
-                            id="action"
-                            name="action"
-                            defaultValue={selectedAction}
-                            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm outline-none focus:border-[#087f7e]"
-                        >
-                            <option value="">All Actions</option>
-
-                            {actions.map((action) => (
-                                <option key={action} value={action}>
-                                    {actionLabel(action)}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2 md:col-span-2 xl:col-span-4">
-                        <button
-                            type="submit"
-                            className="h-11 rounded-xl bg-[#087f7e] px-6 text-sm font-semibold text-white transition hover:bg-[#066b6a]"
-                        >
-                            Apply Filters
-                        </button>
-
-                        <Link
-                            href="/admin/logs"
-                            className="flex h-11 items-center justify-center rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
-                        >
-                            Reset
-                        </Link>
-                    </div>
-                </form>
-            </section>
+            {/* Live Search and Filters */}
+            <ActivityLogFilters
+                initialSearch={search}
+                initialModule={selectedModule}
+                initialAction={selectedAction}
+                modules={modules}
+                actions={actions}
+            />
 
             {/* Activity Table */}
             <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
@@ -413,11 +374,25 @@ async function ActivityLogsContent({
                         <table className="w-full min-w-[850px] text-left text-sm">
                             <thead className="bg-slate-50">
                                 <tr className="text-xs uppercase tracking-wide text-slate-400">
-                                    <th className="px-5 py-4">Administrator</th>
-                                    <th className="px-5 py-4">Activity</th>
-                                    <th className="px-5 py-4">Module</th>
-                                    <th className="px-5 py-4">Record ID</th>
-                                    <th className="px-5 py-4">Date & Time</th>
+                                    <th className="px-5 py-4">
+                                        Administrator
+                                    </th>
+
+                                    <th className="px-5 py-4">
+                                        Activity
+                                    </th>
+
+                                    <th className="px-5 py-4">
+                                        Module
+                                    </th>
+
+                                    <th className="px-5 py-4">
+                                        Record ID
+                                    </th>
+
+                                    <th className="px-5 py-4">
+                                        Date &amp; Time
+                                    </th>
                                 </tr>
                             </thead>
 
@@ -434,11 +409,13 @@ async function ActivityLogsContent({
                                         >
                                             <td className="px-5 py-4">
                                                 <p className="font-semibold text-slate-800">
-                                                    {actor?.full_name ?? "Unknown administrator"}
+                                                    {actor?.full_name ??
+                                                        "Unknown administrator"}
                                                 </p>
 
                                                 <p className="mt-1 text-xs text-slate-400">
-                                                    {actor?.email ?? "Account unavailable"}
+                                                    {actor?.email ??
+                                                        "Account unavailable"}
                                                 </p>
                                             </td>
 

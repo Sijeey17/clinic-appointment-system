@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 
 // ==========================================
@@ -67,6 +67,7 @@ const signupSchema = z.object({
 // LOGIN
 // ==========================================
 
+
 export async function signIn(formData: FormData) {
     const parsed = loginSchema.safeParse({
         email: formData.get("email"),
@@ -78,6 +79,24 @@ export async function signIn(formData: FormData) {
     }
 
     const rememberMe = formData.get("rememberMe") === "on";
+
+    // Save the Remember Me preference so the Proxy
+    // can preserve the correct cookie lifetime.
+    const cookieStore = await cookies();
+
+    cookieStore.set(
+        "cliniccare-remember-me",
+        rememberMe ? "true" : "false",
+        {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            path: "/",
+            ...(rememberMe
+                ? { maxAge: 60 * 60 * 24 * 30 }
+                : {}),
+        }
+    );
 
     const supabase = await createClient({ rememberMe });
 
@@ -115,6 +134,7 @@ export async function signIn(formData: FormData) {
 
     redirect("/patient/dashboard");
 }
+
 
 // ==========================================
 // PATIENT REGISTRATION

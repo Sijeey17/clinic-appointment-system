@@ -263,3 +263,84 @@ export async function deleteUnavailableDate(formData: FormData) {
     refreshSchedulePages();
     finish("Unavailable date removed successfully.");
 }
+
+
+export async function updateDoctorSchedule(formData: FormData) {
+    const { user } = await requireRole("admin");
+    const supabase = await createClient();
+
+    const id = String(formData.get("id") ?? "").trim();
+    const doctor_id = String(formData.get("doctor_id") ?? "").trim();
+    const day_of_week = Number(formData.get("day_of_week"));
+    const start_time = String(formData.get("start_time") ?? "").trim();
+    const end_time = String(formData.get("end_time") ?? "").trim();
+    const slot_duration = Number(formData.get("slot_duration"));
+    const is_available = formData.get("is_available") === "true";
+
+    if (!id || !doctor_id ||
+        !Number.isInteger(day_of_week) ||
+        day_of_week < 0 || day_of_week > 6) {
+        finish("Please provide a valid schedule and doctor.");
+    }
+
+    const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+    if (
+        !timePattern.test(start_time) ||
+        !timePattern.test(end_time) ||
+        start_time >= end_time
+    ) {
+        finish("End time must be later than start time.");
+    }
+
+    if (![15, 30, 60].includes(slot_duration)) {
+        finish("Please select a valid appointment duration.");
+    }
+
+    const { data: doctor, error: doctorError } = await supabase
+        .from("doctors")
+        .select("full_name")
+        .eq("id", doctor_id)
+        .single();
+
+    if (doctorError || !doctor) {
+        finish("Selected doctor was not found.");
+    }
+
+    const { data: existing, error: existingError } = await supabase
+        .from("doctor_schedules")
+        .select("id")
+        .eq("id", id)
+        .maybeSingle();
+
+    if (existingError || !existing) {
+        finish("Schedule not found.");
+    }
+
+    const { error } = await supabase
+        .from("doctor_schedules")
+        .update({
+            doctor_id,
+            day_of_week,
+            start_time,
+            end_time,
+            slot_duration,
+            is_available,
+        })
+        .eq("id", id);
+
+    if (error) {
+        finish(`Unable to update schedule: ${error.message}`);
+    }
+
+    await logActivity(supabase, {
+        actorId: user.id,
+        action: "UPDATE_SCHEDULE",
+        module: "Schedules",
+        description: `Updated ${dayNames[day_of_week]} schedule for ${doctor.full_name} (${start_time}–${end_time}).`,
+        entityId: id,
+    });
+
+    refreshSchedulePages();
+    finish("Doctor schedule updated successfully.");
+}

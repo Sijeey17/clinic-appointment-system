@@ -1,8 +1,9 @@
-
+import AppointmentFilters from "@/components/appointments/appointment-filters";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { updateAppointmentStatus } from "./actions";
+
+import AppointmentStatusControl from "@/components/appointments/appointment-status-control";
 
 type SearchParams = Promise<{
     status?: string;
@@ -46,19 +47,15 @@ const statuses = [
 ];
 
 function formatDate(date: string) {
-    return new Date(`${date}T00:00:00`).toLocaleDateString(
-        "en-PH",
-        {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-        }
-    );
+    return new Date(`${date}T00:00:00`).toLocaleDateString("en-PH", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+    });
 }
 
 function formatTime(time: string) {
     const [hours, minutes] = time.split(":");
-
     const date = new Date();
     date.setHours(Number(hours), Number(minutes), 0, 0);
 
@@ -70,100 +67,47 @@ function formatTime(time: string) {
 
 function StatusBadge({ status }: { status: string }) {
     const styles: Record<string, string> = {
-        pending: "bg-amber-100 text-amber-700",
-        confirmed: "bg-blue-100 text-blue-700",
-        completed: "bg-green-100 text-green-700",
-        rejected: "bg-red-100 text-red-700",
-        cancelled: "bg-slate-200 text-slate-700",
+        pending: "bg-amber-50 text-amber-700 ring-amber-200",
+        confirmed: "bg-blue-50 text-blue-700 ring-blue-200",
+        completed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+        rejected: "bg-red-50 text-red-700 ring-red-200",
+        cancelled: "bg-slate-100 text-slate-600 ring-slate-200",
     };
 
     return (
         <span
-            className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize ${
-                styles[status] ?? "bg-slate-100 text-slate-700"
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${
+                styles[status] ?? "bg-slate-100 text-slate-600 ring-slate-200"
             }`}
         >
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />
             {status}
         </span>
     );
 }
 
-function AppointmentActions({
-    id,
-    status,
+function StatCard({
+    label,
+    value,
+    icon,
+    color,
 }: {
-    id: string;
-    status: string;
+    label: string;
+    value: number;
+    icon: string;
+    color: string;
 }) {
-    const actions = [];
-
-    if (status === "pending") {
-        actions.push(
-            {
-                label: "Confirm",
-                status: "confirmed",
-                style: "bg-green-600 hover:bg-green-700 text-white",
-            },
-            {
-                label: "Reject",
-                status: "rejected",
-                style: "bg-red-600 hover:bg-red-700 text-white",
-            },
-            {
-                label: "Cancel",
-                status: "cancelled",
-                style: "bg-slate-600 hover:bg-slate-700 text-white",
-            }
-        );
-    }
-
-    if (status === "confirmed") {
-        actions.push(
-            {
-                label: "Complete",
-                status: "completed",
-                style: "bg-green-600 hover:bg-green-700 text-white",
-            },
-            {
-                label: "Cancel",
-                status: "cancelled",
-                style: "bg-red-600 hover:bg-red-700 text-white",
-            }
-        );
-    }
-
-    if (actions.length === 0) {
-        return (
-            <span className="text-sm text-slate-400">
-                No actions available
-            </span>
-        );
-    }
-
     return (
-        <div className="flex flex-wrap gap-2">
-            {actions.map((action) => (
-                <form action={updateAppointmentStatus} key={action.status}>
-                    <input
-                        type="hidden"
-                        name="appointment_id"
-                        value={id}
-                    />
-
-                    <input
-                        type="hidden"
-                        name="status"
-                        value={action.status}
-                    />
-
-                    <button
-                        type="submit"
-                        className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${action.style}`}
-                    >
-                        {action.label}
-                    </button>
-                </form>
-            ))}
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-slate-500">{label}</p>
+                <span className={`flex h-10 w-10 items-center justify-center rounded-xl text-lg ${color}`}>
+                    {icon}
+                </span>
+            </div>
+            <p className="mt-4 text-3xl font-extrabold tracking-tight text-[#17384a]">
+                {value}
+            </p>
         </div>
     );
 }
@@ -202,7 +146,6 @@ async function AppointmentsContent({
 
     const search = (params.q ?? "").trim().toLowerCase();
 
-    // Fetch appointments first.
     const { data: appointmentData, error } = await supabase
         .from("appointments")
         .select(`
@@ -223,26 +166,22 @@ async function AppointmentsContent({
         console.error("Appointments fetch error:", error);
 
         return (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-700">
-                Failed to load appointments. Please check your database
-                permissions.
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
+                Failed to load appointments. Please check your database permissions.
             </div>
         );
     }
 
     const appointments = (appointmentData ?? []) as AppointmentRow[];
 
-    // Get unique patient and doctor IDs.
     const patientIds = [
-        ...new Set(appointments.map((a) => a.patient_id)),
+        ...new Set(appointments.map((appointment) => appointment.patient_id)),
     ];
 
     const doctorIds = [
-        ...new Set(appointments.map((a) => a.doctor_id)),
+        ...new Set(appointments.map((appointment) => appointment.doctor_id)),
     ];
 
-    // Fetch patients and doctors separately to avoid relationship
-    // inference and array/object type errors.
     const [patientsResult, doctorsResult] = await Promise.all([
         patientIds.length
             ? supabase
@@ -266,7 +205,7 @@ async function AppointmentsContent({
         );
 
         return (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-700">
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
                 Failed to load patient or doctor information.
             </div>
         );
@@ -283,14 +222,12 @@ async function AppointmentsContent({
         doctors.map((doctor) => [doctor.id, doctor])
     );
 
-    // Attach patient and doctor details to each appointment.
     const appointmentRecords = appointments.map((appointment) => ({
         ...appointment,
         patient: patientMap.get(appointment.patient_id) ?? null,
         doctor: doctorMap.get(appointment.doctor_id) ?? null,
     }));
 
-    // Calculate counts from all appointments.
     const counts = {
         total: appointments.length,
         pending: appointments.filter((a) => a.status === "pending").length,
@@ -298,162 +235,125 @@ async function AppointmentsContent({
         completed: appointments.filter((a) => a.status === "completed").length,
     };
 
-    // Apply status and search filters.
-    const filteredAppointments = appointmentRecords.filter(
-        (appointment) => {
-            const matchesStatus =
-                selectedStatus === "all" ||
-                appointment.status === selectedStatus;
+    const filteredAppointments = appointmentRecords.filter((appointment) => {
+        const matchesStatus =
+            selectedStatus === "all" || appointment.status === selectedStatus;
 
-            const searchableText = [
-                appointment.patient?.full_name,
-                appointment.patient?.email,
-                appointment.patient?.phone,
-                appointment.doctor?.full_name,
-                appointment.doctor?.specialty,
-                appointment.reason,
-            ]
-                .filter(Boolean)
-                .join(" ")
-                .toLowerCase();
+        const searchableText = [
+            appointment.patient?.full_name,
+            appointment.patient?.email,
+            appointment.patient?.phone,
+            appointment.doctor?.full_name,
+            appointment.doctor?.specialty,
+            appointment.reason,
+        ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
 
-            const matchesSearch =
-                !search || searchableText.includes(search);
-
-            return matchesStatus && matchesSearch;
-        }
-    );
+        return matchesStatus && (!search || searchableText.includes(search));
+    });
 
     return (
-        <div className="space-y-8">
-            {/* Page Header */}
-            <div>
-                <h1 className="text-3xl font-bold text-slate-900">
-                    Appointment Management
-                </h1>
+        <div className="space-y-7">
+            {/* Page heading */}
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#087f7e]">
+                        Clinic Operations
+                    </p>
+                    <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#17384a] sm:text-3xl">
+                        Appointment Management
+                    </h1>
+                    <p className="mt-2 text-sm text-slate-500">
+                        Review appointments and manage patient booking requests.
+                    </p>
+                </div>
 
-                <p className="mt-2 text-slate-500">
-                    Review and manage patient appointments.
-                </p>
+                <div className="flex items-center gap-2 rounded-xl border border-[#d8eeeb] bg-[#eaf7f5] px-4 py-3">
+                    <span className="h-2 w-2 rounded-full bg-[#087f7e]" />
+                    <span className="text-xs font-semibold text-[#087f7e]">
+                        Appointment Overview
+                    </span>
+                </div>
             </div>
 
-            {/* Success and Error Messages */}
+            {/* Feedback */}
             {params.success && (
-                <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
-                    {params.success}
+                <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+                    <span className="font-bold">✓</span>
+                    <p>{params.success}</p>
                 </div>
             )}
 
             {params.error && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                    {params.error}
+                <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                    <span className="font-bold">!</span>
+                    <p>{params.error}</p>
                 </div>
             )}
 
             {/* Statistics */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {[
-                    {
-                        label: "Total Appointments",
-                        value: counts.total,
-                        color: "text-slate-900",
-                    },
-                    {
-                        label: "Pending",
-                        value: counts.pending,
-                        color: "text-amber-600",
-                    },
-                    {
-                        label: "Confirmed",
-                        value: counts.confirmed,
-                        color: "text-blue-600",
-                    },
-                    {
-                        label: "Completed",
-                        value: counts.completed,
-                        color: "text-green-600",
-                    },
-                ].map((item) => (
-                    <div
-                        key={item.label}
-                        className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-                    >
-                        <p className="text-sm text-slate-500">
-                            {item.label}
-                        </p>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard
+                    label="Total Appointments"
+                    value={counts.total}
+                    icon="▦"
+                    color="bg-slate-100 text-slate-600"
+                />
+                <StatCard
+                    label="Pending Requests"
+                    value={counts.pending}
+                    icon="◷"
+                    color="bg-amber-50 text-amber-600"
+                />
+                <StatCard
+                    label="Confirmed Visits"
+                    value={counts.confirmed}
+                    icon="✓"
+                    color="bg-blue-50 text-blue-600"
+                />
+                <StatCard
+                    label="Completed Visits"
+                    value={counts.completed}
+                    icon="✚"
+                    color="bg-emerald-50 text-emerald-600"
+                />
+            </div>
 
-                        <p className={`mt-2 text-3xl font-bold ${item.color}`}>
-                            {item.value}
+            {/* Live Search and Filters */}
+            <AppointmentFilters
+                initialQuery={params.q ?? ""}
+                initialStatus={selectedStatus}
+            />
+
+            {/* Appointment list */}
+            <section className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 className="text-lg font-bold text-[#17384a]">
+                            Appointment Records
+                        </h2>
+                        <p className="mt-1 text-xs text-slate-400">
+                            Review patient details and update appointment status.
                         </p>
                     </div>
-                ))}
-            </div>
 
-            {/* Search and Filters */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                <form
-                    method="GET"
-                    className="flex flex-col gap-3 md:flex-row"
-                >
-                    <input
-                        type="search"
-                        name="q"
-                        defaultValue={params.q ?? ""}
-                        placeholder="Search patient, doctor, email, or reason..."
-                        className="min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-blue-500"
-                    />
-
-                    <select
-                        name="status"
-                        defaultValue={selectedStatus}
-                        className="rounded-lg border border-slate-300 px-4 py-3"
-                    >
-                        {statuses.map((status) => (
-                            <option key={status} value={status}>
-                                {status === "all"
-                                    ? "All statuses"
-                                    : status.charAt(0).toUpperCase() +
-                                      status.slice(1)}
-                            </option>
-                        ))}
-                    </select>
-
-                    <button
-                        type="submit"
-                        className="rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
-                    >
-                        Search
-                    </button>
-
-                    <a
-                        href="/admin/appointments"
-                        className="rounded-lg border border-slate-300 px-6 py-3 text-center font-semibold text-slate-600 hover:bg-slate-50"
-                    >
-                        Clear
-                    </a>
-                </form>
-            </div>
-
-            {/* Appointment Records */}
-            <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                    <h2 className="text-xl font-bold text-slate-900">
-                        Appointment Records
-                    </h2>
-
-                    <span className="text-sm text-slate-500">
+                    <span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">
                         {filteredAppointments.length} result(s)
                     </span>
                 </div>
 
                 {filteredAppointments.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
-                        <h3 className="font-semibold text-slate-700">
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
+                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-2xl text-slate-400">
+                            ▦
+                        </div>
+                        <h3 className="mt-4 font-bold text-slate-700">
                             No appointments found
                         </h3>
-
-                        <p className="mt-2 text-sm text-slate-500">
-                            Try changing your search or status filter.
+                        <p className="mt-2 text-sm text-slate-400">
+                            Try a different search term or appointment status.
                         </p>
                     </div>
                 ) : (
@@ -461,112 +361,100 @@ async function AppointmentsContent({
                         {filteredAppointments.map((appointment) => (
                             <article
                                 key={appointment.id}
-                                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                                className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm transition hover:shadow-md"
                             >
-                                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                                    <div className="space-y-4">
-                                        <div className="flex flex-wrap items-center gap-3">
-                                            <h3 className="text-lg font-bold text-slate-900">
-                                                {appointment.patient?.full_name ??
-                                                    "Unknown patient"}
-                                            </h3>
-
-                                            <StatusBadge
-                                                status={appointment.status}
-                                            />
-                                        </div>
-
-                                        <div className="grid gap-4 sm:grid-cols-2">
-                                            <div>
-                                                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                                                    Patient
-                                                </p>
-
-                                                <p className="mt-1 text-sm text-slate-700">
-                                                    {appointment.patient?.email ??
-                                                        "No email"}
-                                                </p>
-
-                                                <p className="text-sm text-slate-500">
-                                                    {appointment.patient?.phone ??
-                                                        "No phone"}
-                                                </p>
-                                            </div>
-
-                                            <div>
-                                                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                                                    Doctor
-                                                </p>
-
-                                                <p className="mt-1 font-medium text-slate-800">
-                                                    {appointment.doctor?.full_name ??
-                                                        "Unknown doctor"}
-                                                </p>
-
-                                                <p className="text-sm text-slate-500">
-                                                    {appointment.doctor?.specialty ??
-                                                        ""}
-                                                </p>
-                                            </div>
-
-                                            <div>
-                                                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                                                    Appointment Date
-                                                </p>
-
-                                                <p className="mt-1 text-sm font-medium text-slate-800">
-                                                    {formatDate(
-                                                        appointment.appointment_date
-                                                    )}
-                                                </p>
-                                            </div>
-
-                                            <div>
-                                                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                                                    Appointment Time
-                                                </p>
-
-                                                <p className="mt-1 text-sm font-medium text-slate-800">
-                                                    {formatTime(
-                                                        appointment.start_time
-                                                    )}{" "}
-                                                    –{" "}
-                                                    {formatTime(
-                                                        appointment.end_time
-                                                    )}
-                                                </p>
-                                            </div>
+                                <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                                    <div className="flex items-center gap-3">
+                                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e6f5f3] font-bold text-[#087f7e]">
+                                            {(appointment.patient?.full_name ?? "P")
+                                                .split(" ")
+                                                .filter(Boolean)
+                                                .slice(0, 2)
+                                                .map((part) => part[0])
+                                                .join("")
+                                                .toUpperCase()}
                                         </div>
 
                                         <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                                                Reason for Visit
-                                            </p>
-
-                                            <p className="mt-1 text-sm text-slate-700">
-                                                {appointment.reason ||
-                                                    "No reason provided"}
+                                            <h3 className="font-bold text-[#17384a]">
+                                                {appointment.patient?.full_name ?? "Unknown patient"}
+                                            </h3>
+                                            <p className="mt-0.5 text-xs text-slate-400">
+                                                Appointment ID: {appointment.id.slice(0, 8)}
                                             </p>
                                         </div>
                                     </div>
 
-                                    {/* Status Actions */}
-                                    <div className="border-t border-slate-100 pt-4 lg:min-w-48 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-                                        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                                            Manage Status
-                                        </p>
+                                    <StatusBadge status={appointment.status} />
+                                </div>
 
-                                        <AppointmentActions
-                                            id={appointment.id}
-                                            status={appointment.status}
-                                        />
+                                <div className="grid gap-6 p-5 sm:grid-cols-2 lg:grid-cols-4 sm:px-6">
+                                    <div>
+                                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                            Patient Contact
+                                        </p>
+                                        <p className="mt-2 break-all text-sm font-medium text-slate-700">
+                                            {appointment.patient?.email ?? "No email"}
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            {appointment.patient?.phone ?? "No phone"}
+                                        </p>
                                     </div>
+
+                                    <div>
+                                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                            Assigned Doctor
+                                        </p>
+                                        <p className="mt-2 text-sm font-semibold text-slate-700">
+                                            {appointment.doctor?.full_name ?? "Unknown doctor"}
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            {appointment.doctor?.specialty ?? "Specialty unavailable"}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                            Appointment Date
+                                        </p>
+                                        <p className="mt-2 text-sm font-semibold text-slate-700">
+                                            {formatDate(appointment.appointment_date)}
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            {formatTime(appointment.start_time)} – {formatTime(appointment.end_time)}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                            Reason for Visit
+                                        </p>
+                                        <p className="mt-2 text-sm leading-6 text-slate-700">
+                                            {appointment.reason || "No reason provided"}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                                    <div>
+                                        <p className="text-xs font-bold text-slate-600">
+                                            Manage Appointment
+                                        </p>
+                                        <p className="mt-1 text-[11px] text-slate-400">
+                                            Confirm before applying a status change.
+                                        </p>
+                                    </div>
+
+                                    <AppointmentStatusControl
+                                        id={appointment.id}
+                                        status={appointment.status}
+                                    />
                                 </div>
                             </article>
                         ))}
                     </div>
                 )}
-            </div>
+            </section>
         </div>
     );
 }

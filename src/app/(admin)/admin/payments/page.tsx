@@ -1,4 +1,4 @@
-
+import PaymentFilters from "@/components/payments/payment-filters";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
@@ -193,8 +193,12 @@ async function AdminPaymentsContent({
             payment.patient?.full_name ?? "",
             payment.patient?.email ?? "",
             payment.doctor?.full_name ?? "",
+            payment.doctor?.specialty ?? "",
             payment.payment_method ?? "",
+            payment.status ?? "",
+            payment.appointment?.appointment_date ?? "",
             payment.id,
+            payment.appointment_id,
         ]
             .join(" ")
             .toLowerCase();
@@ -318,45 +322,11 @@ async function AdminPaymentsContent({
                     </p>
                 </div>
 
-                {/* Search and Filters */}
-                <form
-                    method="GET"
-                    className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row"
-                >
-                    <input
-                        type="search"
-                        name="search"
-                        defaultValue={search}
-                        placeholder="Search patient, doctor, email..."
-                        className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-[#087f7e]"
-                    />
-
-                    <select
-                        name="status"
-                        defaultValue={selectedStatus}
-                        className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-[#087f7e]"
-                    >
-                        <option value="all">All Statuses</option>
-                        <option value="paid">Paid</option>
-                        <option value="pending">Pending</option>
-                        <option value="failed">Failed</option>
-                        <option value="refunded">Refunded</option>
-                    </select>
-
-                    <button
-                        type="submit"
-                        className="rounded-xl bg-[#087f7e] px-6 py-3 text-sm font-semibold text-white hover:bg-[#066968]"
-                    >
-                        Filter
-                    </button>
-
-                    <Link
-                        href="/admin/payments"
-                        className="rounded-xl border border-slate-200 px-6 py-3 text-center text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                    >
-                        Reset
-                    </Link>
-                </form>
+                {/* LIVE SEARCH AND FILTERS */}
+                <PaymentFilters
+                    initialSearch={search}
+                    initialStatus={selectedStatus}
+                />
 
                 {/* Results */}
                 <div className="border-b border-slate-100 px-6 py-3 text-xs text-slate-400">
