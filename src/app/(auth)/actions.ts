@@ -331,5 +331,9 @@ export async function signOut() {
 
     await supabase.auth.signOut();
 
+    // Clear the Remember Me preference when the user ends their session.
+    const cookieStore = await cookies();
+    cookieStore.delete("cliniccare-remember-me");
+
     redirect("/login");
 }
